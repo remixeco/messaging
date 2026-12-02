@@ -24,8 +24,8 @@ function setView(next, domain = activeDomain) { view = next; activeDomain = doma
 function renderFeed() {
   const posts = visiblePosts(state, view, activeDomain, query);
   $('feed').replaceChildren(); $('feed-count').textContent = `${posts.length} message${posts.length > 1 ? 's' : ''}`;
-  $('feed-label').textContent = query ? `Résultats pour « ${query} »` : view === 'saved' ? 'Vos repères locaux' : 'Les plus récents';
-  if (!posts.length) { const empty = element('div', 'empty-state'); empty.append(element('strong', '', query ? 'Aucun message trouvé.' : view === 'saved' ? 'Gardez ce qui vous parle.' : 'Votre fil attend ses premières sources.'), element('p', '', query ? 'Essayez un autre mot ou un autre fil.' : view === 'saved' ? 'Appuyez sur le marque-page d’un message. Il restera ici tant qu’il est disponible à la source.' : 'Explorez les domaines et appuyez sur Suivre.')); $('feed').append(empty); }
+  $('feed-label').textContent = query ? `Résultats pour « ${query} »` : view === 'saved' ? 'Vos messages gardés' : 'Les plus récents';
+  if (!posts.length) { const empty = element('div', 'empty-state'); empty.append(element('strong', '', query ? 'Aucun message trouvé.' : view === 'saved' ? 'Aucun message enregistré.' : 'Aucune source dans votre fil.'), element('p', '', query ? 'Saisissez un autre mot ou effacez la recherche.' : view === 'saved' ? 'Appuyez sur « Garder » sous un message pour le retrouver ici.' : 'Ouvrez « Explorer » et choisissez un domaine à suivre.')); $('feed').append(empty); }
   for (const post of posts) {
     const domain = DOMAINS.find(item => item.id === post.domain), profile = profiles[post.domain];
     const card = element('article', `post${post.domain === 'studio.example' ? ' post-quote' : ''}${post.id === newestId ? ' is-new' : ''}`);
@@ -69,26 +69,41 @@ function renderHistory() {
   $('slot-detail').textContent = posts.find(post => post.id === selectedPost)?.text || '';
 }
 function render() {
-  const headings = { home: ['Accueil', 'Les nouvelles de votre petit monde.'], explore: ['Explorer', 'Trois univers. De nouvelles connexions.'], saved: ['Enregistrés', 'Vos messages gardés, tant qu’ils sont disponibles.'], profile: [DOMAINS.find(item => item.id === activeDomain).name, activeDomain] };
+  const headings = { home: ['Votre fil', 'Les annonces des domaines que vous suivez.'], explore: ['Explorer', 'Trois domaines fictifs à découvrir et à suivre.'], saved: ['Enregistrés', 'Vos messages gardés, tant qu’ils sont disponibles.'], profile: [DOMAINS.find(item => item.id === activeDomain).name, activeDomain] };
   $('view-title').textContent = headings[view][0]; $('view-subtitle').textContent = headings[view][1];
   document.querySelectorAll('[data-view]').forEach(node => { if (node.dataset.view === view && (view !== 'profile' || activeDomain === $('publisher').value)) node.setAttribute('aria-current', 'page'); else node.removeAttribute('aria-current'); });
-  $('source-strip').hidden = view === 'saved' || view === 'profile'; $('feed-tabs').hidden = view === 'saved' || view === 'profile'; $('composer').hidden = view === 'saved' || (view === 'profile' && activeDomain !== $('publisher').value);
+  $('source-strip').hidden = view === 'saved' || view === 'profile'; $('feed-tabs').hidden = view === 'saved' || view === 'profile'; $('composer-drawer').hidden = view === 'saved' || (view === 'profile' && activeDomain !== $('publisher').value);
   const domain = DOMAINS.find(item => item.id === $('publisher').value); $('composer-avatar').className = `avatar composer-avatar ${profiles[domain.id].theme}`; $('composer-avatar').textContent = domain.letter; $('identity-name').textContent = domain.name;
   const identity = $('my-profile').querySelector('.avatar'); identity.className = `avatar ${profiles[domain.id].theme}`; identity.textContent = domain.letter;
   renderProfile(); renderSuggestions(); renderFeed(); renderHistory();
 }
 function validate() { const length = characterCount($('message').value), invalid = length > 150; $('character-count').textContent = `${length} / 150`; $('character-count').classList.toggle('over', invalid); $('message-error').textContent = invalid ? `${length - 150} caractère${length - 150 > 1 ? 's' : ''} à retirer.` : ''; $('message').setAttribute('aria-invalid', String(invalid)); $('publish-button').disabled = !$('message').value.trim() || invalid; }
 function send(domain, text) {
-  try { const { message, removed } = publish(state, domain, text); newestId = message.id; selectedPost = message.id; view = 'profile'; activeDomain = domain; query = ''; document.querySelectorAll('input[type=search]').forEach(input => { input.value = ''; }); save(); render(); status(removed ? `Publié. Dix messages, toujours : le plus ancien a laissé sa place — « ${removed.text} »` : `Publié dans la démo de ${domain}. ${state.posts[domain].length} messages sur dix.`); return true; }
+  try { const { message, removed } = publish(state, domain, text); newestId = message.id; selectedPost = message.id; view = 'profile'; activeDomain = domain; query = ''; document.querySelectorAll('input[type=search]').forEach(input => { input.value = ''; }); save(); render(); status(removed ? `Publié dans la démo de ${domain}. Dix messages, toujours : le plus ancien a laissé sa place — « ${removed.text} »` : `Publié dans la démo de ${domain}. ${state.posts[domain].length} messages sur dix.`); $('demo-status').scrollIntoView({ block: 'nearest', behavior: 'instant' }); return true; }
   catch (error) { status(error.message, true); return false; }
 }
-$('compose-form').addEventListener('submit', event => { event.preventDefault(); if (send($('publisher').value, $('message').value)) { $('message').value = ''; validate(); } });
+$('compose-form').addEventListener('submit', event => {
+  event.preventDefault();
+  if (send($('publisher').value, $('message').value)) {
+    $('message').value = '';
+    validate();
+    $('composer-drawer').open = false;
+    $('demo-status').focus({preventScroll:true});
+    $('demo-status').scrollIntoView({block:'nearest',behavior:'instant'});
+  }
+});
 $('message').addEventListener('input', validate);
 $('publisher').addEventListener('change', () => { selectedPost = null; if (view === 'profile') activeDomain = $('publisher').value; render(); });
 $('use-example').addEventListener('click', () => { $('message').value = DOMAINS.find(item => item.id === $('publisher').value).example; validate(); $('message').focus(); });
 for (const input of document.querySelectorAll('input[type=search]')) input.addEventListener('input', () => { query = input.value; document.querySelectorAll('input[type=search]').forEach(other => { if (other !== input) other.value = query; }); renderFeed(); });
 for (const node of document.querySelectorAll('[data-view]')) node.addEventListener('click', () => setView(node.dataset.view, node.dataset.view === 'profile' ? $('publisher').value : activeDomain));
-for (const node of document.querySelectorAll('.compose-trigger')) node.addEventListener('click', () => { if ($('composer').hidden) { view = 'home'; render(); } $('message').focus(); $('composer').scrollIntoView({ block: 'center', behavior: 'instant' }); });
+function openComposer() {
+  if ($('composer-drawer').hidden) setView('home');
+  $('composer-drawer').open = true;
+  $('message').focus({preventScroll:true});
+  $('composer-drawer').scrollIntoView({block:'nearest',behavior:'instant'});
+}
+for (const node of document.querySelectorAll('.compose-trigger')) node.addEventListener('click', openComposer);
 $('my-profile').addEventListener('click', () => setView('profile', $('publisher').value));
 function rotate() { $('publisher').value = 'cafe.example'; send('cafe.example', `Le concert commence à 19 h. Nouvelle annonce nº ${state.nextId} : on vous garde une place ?`); $('demo-status').scrollIntoView({ block: 'center', behavior: 'instant' }); }
 $('test-rotation').addEventListener('click', rotate); $('mobile-rotation').addEventListener('click', rotate);
@@ -138,12 +153,13 @@ document.addEventListener('click', async event => {
   if (action === 'slot') { selectedPost = id; renderHistory(); $('history-slots').querySelector(`[data-id="${id}"]`)?.focus({ preventScroll: true }); }
   if (action === 'copy') { const post = Object.values(state.posts).flat().find(item => item.id === id); if (!post) return; try { await navigator.clipboard.writeText(post.text); status('Texte copié. Vous pouvez le partager ailleurs.'); } catch { status('La copie est indisponible ici. Vous pouvez sélectionner et copier le texte du message.', true); } }
 });
-const intro = element('div', 'source-button source-intro'); intro.append(element('strong', '', 'Les voix du moment'), element('small', '', 'Un domaine, un univers.')); $('source-strip').append(intro);
+const intro = element('div', 'source-button source-intro'); intro.append(element('strong', '', 'Les domaines de la démo')); $('source-strip').append(intro);
 for (const domain of DOMAINS) { const profile = profiles[domain.id], source = button('source-button', 'profile', '', { domain: domain.id }), ring = element('span', 'story-ring'), image = avatar(domain); image.replaceChildren(icon(profile.icon)); ring.append(image); source.append(ring, element('span', '', profile.short)); source.setAttribute('aria-label', `Découvrir ${domain.name}`); $('source-strip').append(source); const community = button('community-link', 'profile', '', { domain: domain.id }); community.append(icon('hash'), element('span', '', profile.topic)); $('community-links').append(community); }
 // shortcut: profils et interactions limités à ce navigateur ; connecter le protocole dans un futur prototype technique.
 render(); validate();
 function revealPanel() {
   const id = location.hash.slice(1);
+  if (id === 'composer') return openComposer();
   if (!['follow-panel', 'mes-donnees'].includes(id)) return;
   $(id).open = true; $(id).scrollIntoView({ block: 'start', behavior: 'instant' });
 }
